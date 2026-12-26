@@ -1,0 +1,127 @@
+static_resources:
+  listeners:
+    - name: main_listener
+      address:
+        socket_address:
+          address: 0.0.0.0
+          port_value: 8088
+      filter_chains:
+        - filters:
+            - name: envoy.filters.network.http_connection_manager
+              typed_config:
+                "@type": type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager
+                stat_prefix: ingress_http
+                generate_request_id: true
+                route_config:
+                  name: local_route
+                  virtual_hosts:
+                    - name: lab_vhost
+                      domains: ["*"]
+                      routes:
+                        # Escenario A: validación JWT en el borde (Envoy)
+                        - match:
+                            prefix: "/api/gw/"
+                          route:
+                            cluster: django_cluster
+                          typed_per_filter_config:
+                            envoy.filters.http.jwt_authn:
+                              "@type": type.googleapis.com/envoy.extensions.filters.http.jwt_authn.v3.PerRouteConfig
+                              requirement_name: lab_jwt_req
+
+                        # Escenario B: pass-through (Django valida firma, iss, aud y claims)
+                        - match:
+                            prefix: "/api/rs/"
+                          route:
+                            cluster: django_cluster
+                          typed_per_filter_config:
+                            envoy.filters.http.jwt_authn:
+                              "@type": type.googleapis.com/envoy.extensions.filters.http.jwt_authn.v3.PerRouteConfig
+                              disabled: true
+
+                http_filters:
+                  # Limpia cabeceras que un cliente podría intentar falsificar
+                  - name: envoy.filters.http.lua
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.filters.http.lua.v3.Lua
+                      inline_code: |
+                        function envoy_on_request(request_handle)
+                          request_handle:headers():remove("x-auth-user")
+                          request_handle:headers():remove("x-auth-roles")
+                          request_handle:headers():remove("x-auth-validated")
+                        end
+
+                  - name: envoy.filters.http.jwt_authn
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.filters.http.jwt_authn.v3.JwtAuthentication
+                      providers:
+                        keycloak_lab:
+                          issuer: http://127.0.0.1:8080/realms/lab
+                          audiences:
+                            - lab-api
+                          remote_jwks:
+                            http_uri:
+                              uri: http://keycloak:8080/realms/lab/protocol/openid-connect/certs
+                              cluster: keycloak_jwks_cluster
+                              timeout: 3s
+                            cache_duration:
+                              seconds: 300
+                          forward_payload_header: x-jwt-payload
+                      requirement_map:
+                        lab_jwt_req:
+                          provider_name: keycloak_lab
+
+                  - name: envoy.filters.http.router
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.filters.http.router.v3.Router
+
+                access_log:
+                  - name: envoy.access_loggers.stdout
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.access_loggers.stream.v3.StdoutAccessLog
+                      log_format:
+                        json_format:
+                          ts: "%START_TIME%"
+                          request_id: "%REQ(X-REQUEST-ID)%"
+                          method: "%REQ(:METHOD)%"
+                          path: "%REQ(:PATH)%"
+                          status: "%RESPONSE_CODE%"
+                          flags: "%RESPONSE_FLAGS%"
+                          details: "%RESPONSE_CODE_DETAILS%"
+                          upstream_cluster: "%UPSTREAM_CLUSTER%"
+                          duration_ms: "%DURATION%"
+                          client_ip: "%DOWNSTREAM_REMOTE_ADDRESS%"
+
+  clusters:
+    - name: django_cluster
+      connect_timeout: 2s
+      type: STRICT_DNS
+      lb_policy: ROUND_ROBIN
+      load_assignment:
+        cluster_name: django_cluster
+        endpoints:
+          - lb_endpoints:
+              - endpoint:
+                  address:
+                    socket_address:
+                      address: django-api
+                      port_value: 8000
+
+    - name: keycloak_jwks_cluster
+      connect_timeout: 2s
+      type: STRICT_DNS
+      lb_policy: ROUND_ROBIN
+      load_assignment:
+        cluster_name: keycloak_jwks_cluster
+        endpoints:
+          - lb_endpoints:
+              - endpoint:
+                  address:
+                    socket_address:
+                      address: keycloak
+                      port_value: 8080
+
+admin:
+  address:
+    socket_address:
+      address: 0.0.0.0
+      port_value: 9901

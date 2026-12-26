@@ -1,0 +1,18 @@
+[24/12/2026]
+
+- Quedó lista la conexión entre envoy y django para la validación del token de acceso.
+- El gateway además elimina encabezados que si bien no se usan en el backend, resulta
+sencillo cortarlos y evitar el riesgo a nivel de ŔS.
+- Existen dos endpoints en el RS, el primero considera el flujo en el cual el gateway se encarga de la
+validación incial de issuer, audience, algorithms(RS256), signing_key y exp, el segundo delega toda la validación completa
+al RS y que, eventualmente, validará la autorización por recursos.
+- Keyclock quedó funcionando, aunque sin un realm activo aún. Esta actividad queda para el día
+de mañana.
+- Un punto interesante fue cómo aplicar el hardening a la imagen, ya que se considera un usario
+sin privilegios (10001) y se utiliza un paso en el build que permite instalar las dependencias de pip,
+para, posteriormente, copiarlas al contenedor del servicio y no conservar ningún rastro de dicha instalación.
+- La validación del rechazo quedó visible tanto en los logs de docker como en los encabezados y cuerpo
+de la petición que se muestra en el cliente (bruno).
+
+
+[25/12/2026]

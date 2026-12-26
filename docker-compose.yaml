@@ -1,0 +1,70 @@
+services:
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.0
+    command: ["start-dev", "--import-realm"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KC_ADMIN_USER:-admin}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KC_ADMIN_PASSWORD:?Missing kc admin password}
+      KC_HTTP_ENABLED: "true"
+      KC_HOSTNAME_STRICT: "false"
+      KC_HEALTH_ENABLED: "true"
+      KC_LOG: console
+      KC_LOG_CONSOLE_OUTPUT: json
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - keycloak_data:/opt/keycloak/data
+      - ./keycloak/import:/opt/keycloak/data/import:ro
+    networks:
+      - auth_net
+    healthcheck:
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /health/ready HTTP/1.1\\r\\nHost: localhost:9000\\r\\nConnection: close\\r\\n\\r\\n' >&3 && grep -q '200' <&3 || exit 1"]
+      interval: 5s
+      timeout: 2s
+      retries: 1
+      start_period: 10s
+
+  envoy:
+    image: envoyproxy/envoy:v1.32-latest
+    command: ["-c", "/etc/envoy/envoy.yaml", "--component-log-level", "jwt:info,router:info"]
+    ports:
+      - "127.0.0.1:8088:8088"
+    volumes:
+      - ./envoy/envoy.yaml:/etc/envoy/envoy.yaml:ro
+      - ./certs:/etc/envoy/certs:ro
+    depends_on:
+      keycloak:
+        condition: service_healthy
+      django-api:
+        condition: service_started
+    networks:
+      - auth_net
+
+  django-api:
+    build:
+      context: ./django_api
+    expose:
+      - "8000"
+    volumes:
+      - ./certs:/etc/django/certs:ro
+    networks:
+      - auth_net
+    environment:
+      DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?Missing django secret key}
+      DJANGO_DEBUG: ${DJANGO_DEBUG:?Missing debug value}
+      DJANGO_ALLOWED_HOSTS: ${DJANGO_ALLOWED_HOSTS:?Missing allowed hosts}
+      KEYCLOAK_ISSUER: ${KEYCLOAK_ISSUER:?Missing iss value}
+      KEYCLOAK_AUDIENCE: ${KEYCLOAK_AUDIENCE:?Missing aud value}
+      KEYCLOAK_JWKS_URL: ${KEYCLOAK_JWKS_URL:?Missing jwks url}
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    tmpfs:
+      - /tmp
+
+volumes:
+  keycloak_data:
+
+networks:
+  auth_net:
+    driver: bridge

@@ -1,0 +1,40 @@
+# Variables de entorno y secretos locales (Django, Keycloak, Bruno)
+.env
+.env.*
+!.env.example
+!.env.*.example
+
+# Exports de Keycloak (conserva el directorio con .gitkeep)
+keycloak/import/*.json
+!keycloak/import/.gitkeep
+
+# Bruno: entornos locales o temporales con secretos
+**/environments/*.local.bru
+**/environments/*.local.yml
+**/environments/*.local.yaml
+**/.env.bruno
+
+# Python / uv / Django
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+.uv/
+*.sqlite3
+db.sqlite3
+staticfiles/
+media/
+
+# Logs y volúmenes/datos locales de contenedores
+*.log
+logs/
+data/
+tmp/
+
+# Editores y sistema operativo
+.vscode/
+.idea/
+*.sublime-workspace
+.DS_Store
+Thumbs.db
