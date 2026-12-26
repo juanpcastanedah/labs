@@ -16,3 +16,14 @@ de la petición que se muestra en el cliente (bruno).
 
 
 [25/12/2026]
+
+- Se terminó la integración entre KC, Envoy y django en ambos escenarios, donde se verifica en
+el GW y donde se verifica en el RS.
+- Ambos flujos funcionaron en las validaciones.
+Se realizó el export del realm, del cliente y del usuario para simplemente integrar el backup json
+y levantar todo el entorno.
+- Se habilitaron los logs de usuario para mostrarse en consola y se definió como variable de entorno
+para KC el formato JSON para su futura correlación.
+- La colección de bruno ya considera secretos y un script para asignar el acces token después de
+la autenticación.
+- Se dejó listo el repositorio y se subió a git.

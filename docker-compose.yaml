@@ -25,7 +25,7 @@ services:
       start_period: 10s
 
   envoy:
-    image: envoyproxy/envoy:v1.32-latest
+    image: envoyproxy/envoy:v1.32.1
     command: ["-c", "/etc/envoy/envoy.yaml", "--component-log-level", "jwt:info,router:info"]
     ports:
       - "127.0.0.1:8088:8088"
